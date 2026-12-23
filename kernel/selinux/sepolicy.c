@@ -1300,20 +1300,25 @@ static bool add_typeattribute_raw(struct policydb *db, struct type_datum *type,
     if (!sattr)
         return false;
 
-    /* Count expressions that need updating. */
-    ksu_hashtab_for_each(db->p_classes.table, node) {
-        struct class_datum *cls = (struct class_datum *)node->datum;
+    /* Count expressions that need updating.
+     * Braces give the ksu_hash_for_each macro's loop variable 'i' its own
+     * scope: it would otherwise collide with 'size_t i' below and be
+     * redeclared by the second expansion further down. */
+    {
+        ksu_hashtab_for_each(db->p_classes.table, node) {
+            struct class_datum *cls = (struct class_datum *)node->datum;
 
-        for (n = cls->constraints; n; n = n->next) {
-            for (e = n->expr; e; e = e->next) {
-                if (e->expr_type == CEXPR_NAMES &&
-                    e->type_names &&
-                    ebitmap_get_bit(&e->type_names->types, attr->value - 1) &&
-                    !ebitmap_get_bit(&e->names, type->value - 1)) {
-                    if (match_count >= (size_t)-2)
-                        return false;
+            for (n = cls->constraints; n; n = n->next) {
+                for (e = n->expr; e; e = e->next) {
+                    if (e->expr_type == CEXPR_NAMES &&
+                        e->type_names &&
+                        ebitmap_get_bit(&e->type_names->types, attr->value - 1) &&
+                        !ebitmap_get_bit(&e->names, type->value - 1)) {
+                        if (match_count >= (size_t)-2)
+                            return false;
 
-                    match_count++;
+                        match_count++;
+                    }
                 }
             }
         }
@@ -1332,22 +1337,25 @@ static bool add_typeattribute_raw(struct policydb *db, struct type_datum *type,
         changed[changed_count++] = sattr;
     }
 
-    /* Update matching constraint expressions. */
-    ksu_hashtab_for_each(db->p_classes.table, node) {
-        struct class_datum *cls = (struct class_datum *)node->datum;
+    /* Update matching constraint expressions (own scope for the macro's 'i',
+     * see the count loop above). */
+    {
+        ksu_hashtab_for_each(db->p_classes.table, node) {
+            struct class_datum *cls = (struct class_datum *)node->datum;
 
-        for (n = cls->constraints; n; n = n->next) {
-            for (e = n->expr; e; e = e->next) {
-                if (e->expr_type != CEXPR_NAMES ||
-                    !e->type_names ||
-                    !ebitmap_get_bit(&e->type_names->types, attr->value - 1) ||
-                    ebitmap_get_bit(&e->names, type->value - 1))
-                    continue;
+            for (n = cls->constraints; n; n = n->next) {
+                for (e = n->expr; e; e = e->next) {
+                    if (e->expr_type != CEXPR_NAMES ||
+                        !e->type_names ||
+                        !ebitmap_get_bit(&e->type_names->types, attr->value - 1) ||
+                        ebitmap_get_bit(&e->names, type->value - 1))
+                        continue;
 
-                if (ebitmap_set_bit(&e->names, type->value - 1, 1))
-                    goto rollback;
+                    if (ebitmap_set_bit(&e->names, type->value - 1, 1))
+                        goto rollback;
 
-                changed[changed_count++] = &e->names;
+                    changed[changed_count++] = &e->names;
+                }
             }
         }
     }
